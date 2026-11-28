@@ -11,7 +11,7 @@ export class PriorityTaskQueue {
     }
     this.#jobs.set(record.id, record);
     this.#order.push(record.id);
-    return { ...record };
+    return this.#copyJob(record);
   }
 
   claimNext(nowMs = Date.now()) {
@@ -28,7 +28,7 @@ export class PriorityTaskQueue {
     best.startedAtMs = nowMs;
     best.attempts += 1;
     validateJobRecord(best);
-    return { ...best };
+    return this.#copyJob(best);
   }
 
   complete(id, nowMs = Date.now()) {
@@ -39,7 +39,18 @@ export class PriorityTaskQueue {
     job.status = JOB_STATUS.COMPLETED;
     job.finishedAtMs = nowMs;
     validateJobRecord(job);
-    return { ...job };
+    return this.#copyJob(job);
+  }
+
+  cancel(id, nowMs = Date.now()) {
+    const job = this.#requireJob(id);
+    if (job.status !== JOB_STATUS.QUEUED && job.status !== JOB_STATUS.RUNNING) {
+      throw new Error(`Cannot cancel job ${id} from status ${job.status}`);
+    }
+    job.status = JOB_STATUS.CANCELLED;
+    job.finishedAtMs = nowMs;
+    validateJobRecord(job);
+    return this.#copyJob(job);
   }
 
   fail(id, nowMs = Date.now()) {
@@ -56,11 +67,19 @@ export class PriorityTaskQueue {
       job.finishedAtMs = nowMs;
     }
     validateJobRecord(job);
-    return { ...job };
+    return this.#copyJob(job);
   }
 
-  snapshot() {
-    return this.#order.map((id) => ({ ...this.#jobs.get(id) }));
+  snapshot({ tenantId, tag } = {}) {
+    return this.#order
+      .map((id) => this.#jobs.get(id))
+      .filter((job) => (tenantId === undefined || job.tenantId === tenantId)
+        && (tag === undefined || job.tags.includes(tag)))
+      .map((job) => this.#copyJob(job));
+  }
+
+  #copyJob(job) {
+    return { ...job, tags: [...job.tags] };
   }
 
   #requireJob(id) {
