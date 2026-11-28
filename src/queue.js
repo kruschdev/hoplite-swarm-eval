@@ -3,6 +3,7 @@ import { JOB_STATUS, createJobRecord, validateJobRecord } from './schema.js';
 export class PriorityTaskQueue {
   #jobs = new Map();
   #order = [];
+  #expired = [];
 
   enqueue(input) {
     const record = createJobRecord(input);
@@ -19,6 +20,13 @@ export class PriorityTaskQueue {
     for (const id of this.#order) {
       const job = this.#jobs.get(id);
       if (!job || job.status !== JOB_STATUS.QUEUED) continue;
+      if (job.ttlMs !== undefined && nowMs - job.createdAtMs > job.ttlMs) {
+        job.status = JOB_STATUS.EXPIRED;
+        job.finishedAtMs = nowMs;
+        this.#expired.push(id);
+        validateJobRecord(job);
+        continue;
+      }
       if (!best || job.priority > best.priority) {
         best = job;
       }
@@ -61,6 +69,10 @@ export class PriorityTaskQueue {
 
   snapshot() {
     return this.#order.map((id) => ({ ...this.#jobs.get(id) }));
+  }
+
+  expiredJobs() {
+    return this.#expired.map((id) => ({ ...this.#jobs.get(id) }));
   }
 
   #requireJob(id) {

@@ -18,6 +18,12 @@ export function createQueueServer(queue = new PriorityTaskQueue()) {
       return;
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/jobs/expired') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, jobs: queue.expiredJobs() }));
+      return;
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/metrics') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, metrics: computeMetrics(queue.snapshot()) }));

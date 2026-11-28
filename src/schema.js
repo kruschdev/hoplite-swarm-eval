@@ -3,6 +3,7 @@ export const JOB_STATUS = Object.freeze({
   RUNNING: 'running',
   COMPLETED: 'completed',
   FAILED: 'failed',
+  EXPIRED: 'expired',
 });
 
 export const VALID_STATUSES = Object.freeze(Object.values(JOB_STATUS));
@@ -12,6 +13,7 @@ export function createJobRecord({
   priority = 5,
   maxAttempts = 3,
   createdAtMs = Date.now(),
+  ttlMs,
 }) {
   const record = {
     id,
@@ -23,6 +25,7 @@ export function createJobRecord({
     attempts: 0,
     maxAttempts,
   };
+  if (ttlMs !== undefined) record.ttlMs = ttlMs;
   validateJobRecord(record);
   return record;
 }
@@ -48,6 +51,9 @@ export function validateJobRecord(record) {
   }
   if (typeof record.createdAtMs !== 'number' || !Number.isFinite(record.createdAtMs)) {
     throw new TypeError('JobRecord.createdAtMs must be a finite number');
+  }
+  if (record.ttlMs !== undefined && (typeof record.ttlMs !== 'number' || !Number.isFinite(record.ttlMs) || record.ttlMs < 0)) {
+    throw new RangeError('JobRecord.ttlMs must be a non-negative finite number');
   }
   return record;
 }
