@@ -1,4 +1,4 @@
-import { JOB_STATUS, validateJobRecord } from './schema.js';
+import { DEFAULT_TENANT_ID, JOB_STATUS, validateJobRecord } from './schema.js';
 
 function percentile(sorted, p) {
   if (sorted.length === 0) return 0;
@@ -15,6 +15,7 @@ export function computeMetrics(records) {
     [JOB_STATUS.RUNNING]: 0,
     [JOB_STATUS.COMPLETED]: 0,
     [JOB_STATUS.FAILED]: 0,
+    [JOB_STATUS.CANCELLED]: 0,
   };
   const waits = [];
   const durations = [];
@@ -41,4 +42,22 @@ export function computeMetrics(records) {
     p95DurationMs: percentile(durations, 95),
     failureRate: terminal > 0 ? statusCounts[JOB_STATUS.FAILED] / terminal : 0,
   };
+}
+
+export function computeTenantMetrics(records) {
+  if (!Array.isArray(records)) {
+    throw new TypeError('records must be an array');
+  }
+
+  const grouped = new Map();
+  for (const record of records) {
+    const tenantId = record?.tenantId ?? DEFAULT_TENANT_ID;
+    const tenantRecords = grouped.get(tenantId) ?? [];
+    tenantRecords.push(record);
+    grouped.set(tenantId, tenantRecords);
+  }
+
+  return Object.fromEntries(
+    [...grouped].map(([tenantId, tenantRecords]) => [tenantId, computeMetrics(tenantRecords)]),
+  );
 }

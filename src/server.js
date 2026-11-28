@@ -2,30 +2,78 @@ import http from 'node:http';
 import { PriorityTaskQueue } from './queue.js';
 import { computeMetrics } from './metrics.js';
 
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]);
+}
+
+function tenantJobs(queue, tenantId) {
+  return queue.snapshot({ tenantId }).filter((job) => job.tenantId === tenantId);
+}
+
 export function createQueueServer(queue = new PriorityTaskQueue()) {
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
 
     if (req.method === 'GET' && url.pathname === '/health') {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      sendJson(res, 200, { ok: true });
       return;
     }
 
     if (req.method === 'GET' && url.pathname === '/api/jobs') {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, jobs: queue.snapshot() }));
+      if (url.searchParams.has('tenantId')) {
+        const tenantId = url.searchParams.get('tenantId');
+        if (!tenantId) {
+          sendJson(res, 400, { ok: false, error: 'bad_request' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, jobs: tenantJobs(queue, tenantId) });
+        return;
+      }
+      sendJson(res, 200, { ok: true, jobs: queue.snapshot() });
+      return;
+    }
+
+    const tenantMetricsPath = url.pathname.match(/^\/api\/tenants\/([^/]+)\/metrics$/);
+    if (req.method === 'GET' && tenantMetricsPath) {
+      let tenantId;
+      try {
+        tenantId = decodeURIComponent(tenantMetricsPath[1]);
+      } catch {
+        sendJson(res, 400, { ok: false, error: 'bad_request' });
+        return;
+      }
+      if (!tenantId) {
+        sendJson(res, 400, { ok: false, error: 'bad_request' });
+        return;
+      }
+      const metrics = computeMetrics(tenantJobs(queue, tenantId));
+      sendJson(res, 200, { ok: true, tenantId, metrics });
       return;
     }
 
     if (req.method === 'GET' && url.pathname === '/api/metrics') {
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, metrics: computeMetrics(queue.snapshot()) }));
+      sendJson(res, 200, { ok: true, metrics: computeMetrics(queue.snapshot()) });
       return;
     }
 
     if (req.method === 'GET' && url.pathname === '/') {
-      const jobs = queue.snapshot();
+      if (url.searchParams.has('tenantId') && !url.searchParams.get('tenantId')) {
+        sendJson(res, 400, { ok: false, error: 'bad_request' });
+        return;
+      }
+      const tenantId = url.searchParams.has('tenantId') ? url.searchParams.get('tenantId') : null;
+      const jobs = tenantId === null ? queue.snapshot() : tenantJobs(queue, tenantId);
       const metrics = computeMetrics(jobs);
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html>
@@ -33,6 +81,7 @@ export function createQueueServer(queue = new PriorityTaskQueue()) {
 <head><meta charset="utf-8"><title>Task Queue Eval</title></head>
 <body>
   <h1>Task Queue Dashboard</h1>
+  ${tenantId === null ? '' : `<p>Tenant: ${escapeHtml(tenantId)}</p>`}
   <p>Total Jobs: ${metrics.total} | Failure Rate: ${(metrics.failureRate * 100).toFixed(1)}%</p>
   <pre>${JSON.stringify(metrics, null, 2)}</pre>
 </body>
@@ -40,8 +89,7 @@ export function createQueueServer(queue = new PriorityTaskQueue()) {
       return;
     }
 
-    res.writeHead(404, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: false, error: 'not_found' }));
+    sendJson(res, 404, { ok: false, error: 'not_found' });
   });
 }
 
