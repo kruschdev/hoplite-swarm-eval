@@ -45,6 +45,19 @@ test('http server serves health, jobs, metrics, and dashboard', async () => {
     assert.equal(health.ok, true);
     const metricsRes = await fetch(`http://127.0.0.1:${port}/api/metrics`).then((r) => r.json());
     assert.equal(metricsRes.metrics.total, 1);
+    const jobsRes = await fetch(`http://127.0.0.1:${port}/api/jobs`).then((r) => r.json());
+    assert.equal(jobsRes.ok, true);
+    assert.equal(jobsRes.jobs.length, 1);
+
+    const htmlRes = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(htmlRes.status, 200);
+    const html = await htmlRes.text();
+    assert.match(html, /Task Queue Dashboard/);
+    assert.match(html, /Total Jobs: 1 \| Failure Rate: 0\.0%/);
+    assert.match(html, /color-scheme:\s*dark/);
+    assert.match(html, /\/api\/metrics/);
+    assert.match(html, /\/api\/jobs/);
+    assert.match(html, /Last updated:/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
