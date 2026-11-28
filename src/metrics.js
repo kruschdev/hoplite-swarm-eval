@@ -15,6 +15,7 @@ export function computeMetrics(records) {
     [JOB_STATUS.RUNNING]: 0,
     [JOB_STATUS.COMPLETED]: 0,
     [JOB_STATUS.FAILED]: 0,
+    cancelled: 0,
   };
   const waits = [];
   const durations = [];
@@ -41,4 +42,21 @@ export function computeMetrics(records) {
     p95DurationMs: percentile(durations, 95),
     failureRate: terminal > 0 ? statusCounts[JOB_STATUS.FAILED] / terminal : 0,
   };
+}
+
+export function computeTenantMetrics(records) {
+  if (!Array.isArray(records)) {
+    throw new TypeError('records must be an array');
+  }
+
+  const recordsByTenant = new Map();
+  for (const record of records) {
+    const tenantRecords = recordsByTenant.get(record?.tenantId) ?? [];
+    tenantRecords.push(record);
+    recordsByTenant.set(record?.tenantId, tenantRecords);
+  }
+
+  return Object.fromEntries(
+    [...recordsByTenant].map(([tenantId, tenantRecords]) => [tenantId, computeMetrics(tenantRecords)]),
+  );
 }
