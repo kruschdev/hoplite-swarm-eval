@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { PriorityTaskQueue } from './queue.js';
-import { computeMetrics } from './metrics.js';
+import { computeMetrics, computeTenantMetrics } from './metrics.js';
 
 export function createQueueServer(queue = new PriorityTaskQueue()) {
   return http.createServer((req, res) => {
@@ -13,8 +13,30 @@ export function createQueueServer(queue = new PriorityTaskQueue()) {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/jobs') {
+      const options = url.searchParams.has('tenantId')
+        ? { tenantId: url.searchParams.get('tenantId') }
+        : undefined;
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, jobs: queue.snapshot() }));
+      res.end(JSON.stringify({ ok: true, jobs: queue.snapshot(options) }));
+      return;
+    }
+
+    const tenantMetricsRoute = req.method === 'GET'
+      ? url.pathname.match(/^\/api\/tenants\/([^/]+)\/metrics$/)
+      : null;
+    if (tenantMetricsRoute) {
+      let tenantId;
+      try {
+        tenantId = decodeURIComponent(tenantMetricsRoute[1]);
+      } catch {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'invalid_tenant_id' }));
+        return;
+      }
+      const allMetrics = computeTenantMetrics(queue.snapshot());
+      const metrics = allMetrics[tenantId] ?? computeMetrics([]);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, tenantId, metrics }));
       return;
     }
 
@@ -25,7 +47,10 @@ export function createQueueServer(queue = new PriorityTaskQueue()) {
     }
 
     if (req.method === 'GET' && url.pathname === '/') {
-      const jobs = queue.snapshot();
+      const options = url.searchParams.has('tenantId')
+        ? { tenantId: url.searchParams.get('tenantId') }
+        : undefined;
+      const jobs = queue.snapshot(options);
       const metrics = computeMetrics(jobs);
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html>
