@@ -3,6 +3,7 @@ export const JOB_STATUS = Object.freeze({
   RUNNING: 'running',
   COMPLETED: 'completed',
   FAILED: 'failed',
+  CANCELLED: 'cancelled',
 });
 
 export const VALID_STATUSES = Object.freeze(Object.values(JOB_STATUS));
@@ -12,6 +13,8 @@ export function createJobRecord({
   priority = 5,
   maxAttempts = 3,
   createdAtMs = Date.now(),
+  tenantId = 'default',
+  tags = [],
 }) {
   const record = {
     id,
@@ -22,6 +25,8 @@ export function createJobRecord({
     finishedAtMs: null,
     attempts: 0,
     maxAttempts,
+    tenantId,
+    tags,
   };
   validateJobRecord(record);
   return record;
@@ -33,6 +38,14 @@ export function validateJobRecord(record) {
   }
   if (typeof record.id !== 'string' || record.id.trim().length === 0) {
     throw new TypeError('JobRecord.id must be a non-empty string');
+  }
+  if (record.tenantId === undefined) record.tenantId = 'default';
+  if (typeof record.tenantId !== 'string' || record.tenantId.trim().length === 0) {
+    throw new TypeError('JobRecord.tenantId must be a non-empty string');
+  }
+  if (record.tags === undefined) record.tags = [];
+  if (!Array.isArray(record.tags) || !record.tags.every((tag) => typeof tag === 'string')) {
+    throw new TypeError('JobRecord.tags must be an array of strings');
   }
   if (!VALID_STATUSES.includes(record.status)) {
     throw new RangeError(`Invalid JobRecord.status: ${record.status}`);
