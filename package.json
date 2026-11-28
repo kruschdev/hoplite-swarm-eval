@@ -1,0 +1,14 @@
+{
+  "name": "hoplite-swarm-eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal zero-dependency Node ESM task-queue benchmark repo for evaluating parallel multi-agent swarms.",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

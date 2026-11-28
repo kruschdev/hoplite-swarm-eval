@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "ports": {
+    "preview": 3000
+  },
+  "scripts": {
+    "setup": {
+      "enabled": true,
+      "command": "node --version"
+    },
+    "run": {
+      "enabled": true,
+      "command": "npm start"
+    },
+    "check": {
+      "enabled": true,
+      "command": "npm test"
+    }
+  }
+}
