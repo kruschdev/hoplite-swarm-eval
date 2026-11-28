@@ -59,8 +59,23 @@ export class PriorityTaskQueue {
     return { ...job };
   }
 
-  snapshot() {
-    return this.#order.map((id) => ({ ...this.#jobs.get(id) }));
+  cancel(id, nowMs = Date.now()) {
+    const job = this.#requireJob(id);
+    if (job.status !== JOB_STATUS.QUEUED && job.status !== JOB_STATUS.RUNNING) {
+      throw new Error(`Cannot cancel job ${id} from status ${job.status}`);
+    }
+    job.status = JOB_STATUS.CANCELLED;
+    job.finishedAtMs = nowMs;
+    validateJobRecord(job);
+    return { ...job };
+  }
+
+  snapshot({ tenantId, tag } = {}) {
+    return this.#order
+      .map((id) => this.#jobs.get(id))
+      .filter((job) => tenantId === undefined || job.tenantId === tenantId)
+      .filter((job) => tag === undefined || job.tags.includes(tag))
+      .map((job) => ({ ...job }));
   }
 
   #requireJob(id) {
